@@ -1,0 +1,49 @@
+﻿name: "Break-Glass Incident Record"
+description: "Emergency bypass authorization for active production incidents."
+title: "[Break-Glass]: Incident - "
+labels: ["break-glass", "review:pending"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Break-Glass Deployment Declaration
+        Allows emergency deployments strictly during active P1/P2 production incidents.
+  - type: checkboxes
+    id: criteria_check
+    attributes:
+      label: Mandatory Break-Glass Pre-Conditions
+      options:
+        - label: "1. Active P1/P2 incident causing critical disruption."
+          required: true
+        - label: "2. Normal remediation and gate waiver paths cannot execute in time."
+          required: true
+        - label: "3. On-Call Lead / Incident Commander authorized bypass."
+          required: true
+  - type: input
+    id: incident_reference
+    attributes:
+      label: Incident Context & Ticket ID
+      placeholder: "e.g., INC-1042 (Checkout outage)"
+    validations:
+      required: true
+  - type: textarea
+    id: change_summary
+    attributes:
+      label: Change Being Deployed
+      description: Commit SHA, branch, and hotfix summary.
+    validations:
+      required: true
+  - type: textarea
+    id: bypassed_gates
+    attributes:
+      label: Gates or Checks Being Bypassed
+      description: List skipped checks (e.g., SAST, unit tests, integration tests).
+    validations:
+      required: true
+  - type: input
+    id: notifications
+    attributes:
+      label: Incident Commander & Security Notification
+      placeholder: "Incident Commander: @oncall-lead | Security: @sec-lead"
+    validations:
+      required: true

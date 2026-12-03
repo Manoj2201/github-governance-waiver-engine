@@ -1,0 +1,67 @@
+﻿name: "Break-Glass Emergency Deployment"
+
+on:
+  workflow_dispatch:
+    inputs:
+      break_glass_issue:
+        description: "Break-Glass Issue Number"
+        required: true
+        type: string
+      target_environment:
+        description: "Target Environment"
+        required: true
+        default: "production"
+        type: choice
+        options:
+          - staging
+          - production
+
+jobs:
+  validate-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+    steps:
+      - name: Validate Break-Glass Record
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUM: ${{ github.event.inputs.break_glass_issue }}
+          REPO: ${{ github.repository }}
+        run: |
+          if ! [[ "$ISSUE_NUM" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid issue number."
+            exit 1
+          fi
+
+          ISSUE_DATA=$(gh issue view "$ISSUE_NUM" --repo "$REPO" --json state,labels 2>&1) || exit 1
+          STATE=$(echo "$ISSUE_DATA" | jq -r '.state')
+          LABELS=$(echo "$ISSUE_DATA" | jq -r '.labels[].name')
+
+          if [ "$STATE" != "OPEN" ] || ! echo "$LABELS" | grep -qx "break-glass"; then
+            echo "::error::Issue #$ISSUE_NUM must be OPEN and labeled 'break-glass'."
+            exit 1
+          fi
+
+      - name: Execute Emergency Deployment (Simulated)
+        run: |
+          echo "Deploying ${{ github.sha }} to ${{ github.event.inputs.target_environment }} under break-glass authorization..."
+
+      - name: Append Audit Record
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUM: ${{ github.event.inputs.break_glass_issue }}
+          REPO: ${{ github.repository }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh issue comment "$ISSUE_NUM" --repo "$REPO" --body \
+            "### Break-Glass Deployment Audit Log
+            - **Status:** \`${{ job.status }}\`
+            - **Actor:** @${{ github.actor }}
+            - **Environment:** \`${{ github.event.inputs.target_environment }}\`
+            - **Commit SHA:** \`${{ github.sha }}\`
+            - **Run ID:** [${{ github.run_id }}](${RUN_URL})
+            - **Timestamp:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+
+          gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "deployed"

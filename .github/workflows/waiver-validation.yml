@@ -1,0 +1,88 @@
+﻿name: "PR Gate Validation"
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize]
+
+jobs:
+  validate-gate:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      issues: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Execute Security & Standards Scan (Simulated)
+        id: scan
+        run: |
+          if grep -rq "SIMULATE_GATE_FAILURE" . 2>/dev/null; then
+            echo "has_blocking_finding=true" >> "$GITHUB_OUTPUT"
+            echo "finding_detail=CRITICAL: Unmitigated CVE-2026-99999 detected." >> "$GITHUB_OUTPUT"
+          else
+            echo "has_blocking_finding=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Evaluate Waiver Requirement
+        if: steps.scan.outputs.has_blocking_finding == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          REPO: ${{ github.repository }}
+        run: |
+          echo "::error::Blocking finding identified: ${{ steps.scan.outputs.finding_detail }}"
+
+          WAIVER_ID=$(echo "$PR_BODY" | grep -ioE 'Waiver:?[[:space:]]+#[0-9]+' | grep -oE '[0-9]+' | head -n1 || true)
+
+          if [ -z "$WAIVER_ID" ]; then
+            echo "::error::No waiver referenced. Add 'Waiver: #<issue_number>' to the PR description."
+            exit 1
+          fi
+
+          ISSUE_JSON=$(gh issue view "$WAIVER_ID" --repo "$REPO" --json state,labels,body 2>&1) || {
+            echo "::error::Waiver issue #$WAIVER_ID does not exist."
+            exit 1
+          }
+
+          STATE=$(echo "$ISSUE_JSON" | jq -r '.state')
+          LABELS=$(echo "$ISSUE_JSON" | jq -r '.labels[].name')
+
+          if [ "$STATE" != "OPEN" ]; then
+            echo "::error::Waiver #$WAIVER_ID is not OPEN (State: $STATE)."
+            exit 1
+          fi
+
+          if ! echo "$LABELS" | grep -qx "gate-waiver" || ! echo "$LABELS" | grep -qx "status:approved"; then
+            echo "::error::Waiver #$WAIVER_ID requires both 'gate-waiver' and 'status:approved' labels."
+            exit 1
+          fi
+
+          EXPIRY_DATE=$(echo "$ISSUE_JSON" | jq -r '.body' | grep -A2 "Expiry Date" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n1 || true)
+          if [ -z "$EXPIRY_DATE" ]; then
+            echo "::error::Missing YYYY-MM-DD expiry date in Waiver #$WAIVER_ID."
+            exit 1
+          fi
+
+          NOW_EPOCH=$(date +%s)
+          EXPIRY_EPOCH=$(date -d "$EXPIRY_DATE" +%s)
+
+          if [ "$NOW_EPOCH" -gt "$EXPIRY_EPOCH" ]; then
+            echo "::error::Waiver #$WAIVER_ID expired on $EXPIRY_DATE."
+            exit 1
+          fi
+
+          echo "Waiver #$WAIVER_ID verified successfully."
+
+      - name: Post PR Audit Comment
+        if: steps.scan.outputs.has_blocking_finding == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### Quality Gate Passed via Validated Waiver\n\n- **Finding:** ${{ steps.scan.outputs.finding_detail }}\n- **Audit Run:** [View Logs](${runUrl})`
+            });

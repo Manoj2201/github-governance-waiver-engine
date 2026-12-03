@@ -1,0 +1,70 @@
+﻿name: "Gate Waiver Request"
+description: "Request a time-bound exemption for a blocking CI/CD finding."
+title: "[Waiver]: "
+labels: ["gate-waiver", "status:pending-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Engineering Standards Quality Gate Waiver Request
+        Grants temporary approval to bypass a specific blocking quality or security gate.
+  - type: input
+    id: target_repo_branch
+    attributes:
+      label: Target Repository & Branch
+      placeholder: "e.g., main / production"
+    validations:
+      required: true
+  - type: dropdown
+    id: finding_severity
+    attributes:
+      label: Finding Severity
+      options:
+        - Critical
+        - High
+        - Medium
+    validations:
+      required: true
+  - type: input
+    id: scan_tool_finding_id
+    attributes:
+      label: Scan Tool & Finding ID / CVE
+      placeholder: "e.g., Snyk - CVE-2026-12345"
+    validations:
+      required: true
+  - type: textarea
+    id: business_justification
+    attributes:
+      label: Business Justification
+      description: Why does this change need to proceed before resolving the finding?
+    validations:
+      required: true
+  - type: textarea
+    id: compensating_control
+    attributes:
+      label: Compensating Control
+      description: What operational or architectural controls mitigate this risk?
+    validations:
+      required: true
+  - type: textarea
+    id: remediation_plan
+    attributes:
+      label: Remediation Plan & Commitment
+      description: Concrete path to resolution and assigned engineer.
+    validations:
+      required: true
+  - type: input
+    id: expiry_date
+    attributes:
+      label: Expiry Date (YYYY-MM-DD)
+      description: Max duration: 14 calendar days from creation.
+      placeholder: "YYYY-MM-DD"
+    validations:
+      required: true
+  - type: input
+    id: requester_approver
+    attributes:
+      label: Named Requester and Named Approver
+      placeholder: "Requester: @username | Approver: @security-lead"
+    validations:
+      required: true
