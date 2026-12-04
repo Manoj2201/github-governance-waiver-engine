@@ -1,0 +1,9 @@
+[project]
+name = "github-governance-waiver-engine"
+version = "0.1.0"
+description = "CI/CD quality gate waiver and break-glass governance engine for GitHub Actions."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -39,6 +39,7 @@ It provides auditable, time-bounded exception handling when a blocking CI/CD sec
 ├── tests/
 │   └── test_governance.py                   # Unit & workflow structural tests
 ├── .gitignore
+├── pyproject.toml
 └── README.md
 ```
 
