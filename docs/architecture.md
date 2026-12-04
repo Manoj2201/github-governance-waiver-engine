@@ -15,6 +15,8 @@ This document describes the architecture, lifecycle state machines, policy invar
 
 ## System Architecture
 
+
+
 ```mermaid
 flowchart TD
     PR["Pull Request (opened / edited / synchronize)"] --> Scan["PR Gate Validation: scan-repo"]
