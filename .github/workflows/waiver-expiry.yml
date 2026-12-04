@@ -1,4 +1,4 @@
-﻿name: "Waiver Expiry Management"
+name: "Waiver Expiry Management"
 
 on:
   schedule:
@@ -9,27 +9,30 @@ jobs:
   check-expiries:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
       - name: Process Expired Waivers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          TODAY_EPOCH=$(date +%s)
-          ISSUES=$(gh issue list --repo "$REPO" --label "gate-waiver" --state open --json number,body --limit 100)
+          ISSUES=$(gh issue list --repo "$REPO" --label "gate-waiver" --state open --json number,body,labels,createdAt --limit 100)
+          EXPIRED=$(printf '%s' "$ISSUES" | python3 -m src.governance_engine check-expired-waivers)
 
-          echo "$ISSUES" | jq -c '.[]' | while read -r item; do
+          echo "$EXPIRED" | jq -c '.[]' | while read -r item; do
             ISSUE_NUM=$(echo "$item" | jq -r '.number')
-            BODY=$(echo "$item" | jq -r '.body')
-            EXPIRY_DATE=$(echo "$BODY" | grep -A2 "Expiry Date" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n1 || true)
+            EXPIRY_DATE=$(echo "$item" | jq -r '.expiry_date')
+            HAS_APPROVED=$(echo "$item" | jq -r '.has_approved_label')
 
-            if [ -n "$EXPIRY_DATE" ]; then
-              EXP_EPOCH=$(date -d "$EXPIRY_DATE" +%s 2>/dev/null || echo 0)
-              if [ "$EXP_EPOCH" -ne 0 ] && [ "$TODAY_EPOCH" -ge "$EXP_EPOCH" ]; then
-                gh issue comment "$ISSUE_NUM" --repo "$REPO" --body "**Automated Governance Notice:** Waiver expired on $EXPIRY_DATE. Closing ticket."
-                gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "status:expired" --remove-label "status:approved"
-                gh issue close "$ISSUE_NUM" --repo "$REPO" --reason "not_planned"
-              fi
+            gh issue comment "$ISSUE_NUM" --repo "$REPO" --body "**Automated Governance Notice:** Waiver expired on $EXPIRY_DATE. Closing ticket."
+            if [ "$HAS_APPROVED" = "true" ]; then
+              gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "status:expired" --remove-label "status:approved"
+            else
+              gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "status:expired"
             fi
+            gh issue close "$ISSUE_NUM" --repo "$REPO" --reason "not_planned"
           done

@@ -1,4 +1,4 @@
-﻿name: "Break-Glass Emergency Deployment"
+name: "Break-Glass Emergency Deployment"
 
 on:
   workflow_dispatch:
@@ -23,7 +23,11 @@ jobs:
       issues: write
       contents: read
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
       - name: Validate Break-Glass Record
+        id: validate
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUM: ${{ github.event.inputs.break_glass_issue }}
@@ -34,34 +38,39 @@ jobs:
             exit 1
           fi
 
-          ISSUE_DATA=$(gh issue view "$ISSUE_NUM" --repo "$REPO" --json state,labels 2>&1) || exit 1
-          STATE=$(echo "$ISSUE_DATA" | jq -r '.state')
-          LABELS=$(echo "$ISSUE_DATA" | jq -r '.labels[].name')
-
-          if [ "$STATE" != "OPEN" ] || ! echo "$LABELS" | grep -qx "break-glass"; then
-            echo "::error::Issue #$ISSUE_NUM must be OPEN and labeled 'break-glass'."
+          ISSUE_DATA=$(gh issue view "$ISSUE_NUM" --repo "$REPO" --json state,labels,body 2>&1) || {
+            echo "::error::Break-glass issue #$ISSUE_NUM does not exist."
             exit 1
-          fi
+          }
+
+          printf '%s' "$ISSUE_DATA" | python3 -m src.governance_engine validate-break-glass
 
       - name: Execute Emergency Deployment (Simulated)
+        id: deploy
+        env:
+          TARGET_ENV: ${{ github.event.inputs.target_environment }}
         run: |
-          echo "Deploying ${{ github.sha }} to ${{ github.event.inputs.target_environment }} under break-glass authorization..."
+          echo "Deploying ${{ github.sha }} to $TARGET_ENV under break-glass authorization..."
 
       - name: Append Audit Record
-        if: always()
+        if: always() && steps.validate.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUM: ${{ github.event.inputs.break_glass_issue }}
           REPO: ${{ github.repository }}
+          TARGET_ENV: ${{ github.event.inputs.target_environment }}
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
         run: |
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh issue comment "$ISSUE_NUM" --repo "$REPO" --body \
             "### Break-Glass Deployment Audit Log
-            - **Status:** \`${{ job.status }}\`
-            - **Actor:** @${{ github.actor }}
-            - **Environment:** \`${{ github.event.inputs.target_environment }}\`
-            - **Commit SHA:** \`${{ github.sha }}\`
-            - **Run ID:** [${{ github.run_id }}](${RUN_URL})
-            - **Timestamp:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          - **Status:** \`${DEPLOY_OUTCOME}\`
+          - **Actor:** @${{ github.actor }}
+          - **Environment:** \`${TARGET_ENV}\`
+          - **Commit SHA:** \`${{ github.sha }}\`
+          - **Run ID:** [${{ github.run_id }}](${RUN_URL})
+          - **Timestamp:** $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
-          gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "deployed"
+          if [ "$DEPLOY_OUTCOME" = "success" ]; then
+            gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "deployed"
+          fi

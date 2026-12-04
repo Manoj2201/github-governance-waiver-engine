@@ -1,4 +1,4 @@
-﻿name: "Break-Glass Post-Change Review Reminder"
+name: "Break-Glass Post-Change Review Reminder"
 
 on:
   schedule:
@@ -9,27 +9,22 @@ jobs:
   review-reminders:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
       - name: Scan Deployed Break-Glass Issues
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          CURRENT_EPOCH=$(date +%s)
-          THRESHOLD_SECONDS=$((48 * 3600))
           ISSUES=$(gh issue list --repo "$REPO" --label "break-glass" --label "deployed" --state open --json number,updatedAt,labels --limit 100)
+          OVERDUE=$(printf '%s' "$ISSUES" | python3 -m src.governance_engine check-overdue-reviews)
 
-          echo "$ISSUES" | jq -c '.[]' | while read -r item; do
+          echo "$OVERDUE" | jq -c '.[]' | while read -r item; do
             ISSUE_NUM=$(echo "$item" | jq -r '.number')
-            UPDATED_AT=$(echo "$item" | jq -r '.updatedAt')
-            IS_OVERDUE=$(echo "$item" | jq -r '.labels[].name' | grep -qx "review:overdue" && echo "yes" || echo "no")
-
-            UPDATED_EPOCH=$(date -d "$UPDATED_AT" +%s)
-            AGE=$((CURRENT_EPOCH - UPDATED_EPOCH))
-
-            if [ "$AGE" -gt "$THRESHOLD_SECONDS" ] && [ "$IS_OVERDUE" != "yes" ]; then
-              gh issue comment "$ISSUE_NUM" --repo "$REPO" --body "**GOVERNANCE SLA ALERT:** Post-change review overdue (>48 hours). Please attach RCA and close ticket."
-              gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "review:overdue"
-            fi
+            gh issue comment "$ISSUE_NUM" --repo "$REPO" --body "**GOVERNANCE SLA ALERT:** Post-change review overdue (>48 hours). Please attach RCA and close ticket."
+            gh issue edit "$ISSUE_NUM" --repo "$REPO" --add-label "review:overdue"
           done

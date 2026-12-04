@@ -1,4 +1,4 @@
-﻿name: "Gate Waiver Request"
+name: "Gate Waiver Request"
 description: "Request a time-bound exemption for a blocking CI/CD finding."
 title: "[Waiver]: "
 labels: ["gate-waiver", "status:pending-review"]
@@ -57,7 +57,7 @@ body:
     id: expiry_date
     attributes:
       label: Expiry Date (YYYY-MM-DD)
-      description: Max duration: 14 calendar days from creation.
+      description: "Max duration: 14 calendar days from creation."
       placeholder: "YYYY-MM-DD"
     validations:
       required: true
